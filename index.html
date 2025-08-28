@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoJSON Map Viewer</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        #map {
+            flex: 1;
+            width: 100%;
+        }
+        
+        .controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            background: white;
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        
+        .controls button {
+            display: block;
+            width: 100%;
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+        
+        .controls button:hover {
+            background: #45a049;
+        }
+        
+        .controls button:last-child {
+            margin-bottom: 0;
+        }
+        
+        .controls button i {
+            margin-right: 5px;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.4);
+        }
+        
+        .modal-content {
+            background-color: #fefefe;
+            margin: 10% auto;
+            padding: 20px;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 600px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        }
+        
+        .modal h2 {
+            margin-bottom: 15px;
+            color: #333;
+        }
+        
+        .modal textarea,
+        .modal input {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 13px;
+        }
+        
+        .modal textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+        
+        .modal-buttons {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+        
+        .modal button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .modal .btn-primary {
+            background: #4CAF50;
+            color: white;
+        }
+        
+        .modal .btn-secondary {
+            background: #f1f1f1;
+            color: #333;
+        }
+        
+        .modal button:hover {
+            opacity: 0.9;
+        }
+        
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            line-height: 20px;
+        }
+        
+        .close:hover,
+        .close:focus {
+            color: #000;
+        }
+        
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .input-group input {
+            flex: 1;
+            margin-bottom: 0;
+        }
+        
+        .copy-btn {
+            padding: 8px 16px;
+            background: #008CBA;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        
+        .copy-btn:hover {
+            background: #007399;
+        }
+        
+        .error-message {
+            background: #fee;
+            color: #c00;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            display: none;
+        }
+        
+        .info-message {
+            background: #e7f3ff;
+            color: #004085;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+        
+        .success-message {
+            background: #d4edda;
+            color: #155724;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            display: none;
+        }
+        
+        .data-source-options {
+            margin-bottom: 15px;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 15px;
+        }
+        
+        .radio-group {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 10px;
+        }
+        
+        .radio-group label {
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+        }
+        
+        .radio-group input[type="radio"] {
+            width: auto;
+            margin-right: 5px;
+            margin-bottom: 0;
+        }
+        
+        .data-input {
+            display: none;
+        }
+        
+        .data-input.active {
+            display: block;
+        }
+        
+        #file-input {
+            width: 100%;
+            padding: 10px;
+            border: 2px dashed #ddd;
+            border-radius: 4px;
+            background: #fafafa;
+            cursor: pointer;
+        }
+        
+        #file-input:hover {
+            border-color: #999;
+            background: #f5f5f5;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    
+    <div class="controls">
+        <button onclick="loadGeoJSON()">
+            <i class="fas fa-upload"></i> Load GeoJSON
+        </button>
+        <button onclick="showShareModal()">
+            <i class="fas fa-share"></i> Share
+        </button>
+        <button onclick="showEmbedModal()">
+            <i class="fas fa-code"></i> Embed
+        </button>
+        <button onclick="clearMap()">
+            <i class="fas fa-trash"></i> Clear
+        </button>
+    </div>
+    
+    <!-- Load GeoJSON Modal -->
+    <div id="loadModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('loadModal')">&times;</span>
+            <h2>Load GeoJSON Data</h2>
+            
+            <div class="data-source-options">
+                <div class="radio-group">
+                    <label>
+                        <input type="radio" name="dataSource" value="paste" checked onchange="switchDataSource('paste')">
+                        Paste GeoJSON
+                    </label>
+                    <label>
+                        <input type="radio" name="dataSource" value="url" onchange="switchDataSource('url')">
+                        URL
+                    </label>
+                    <label>
+                        <input type="radio" name="dataSource" value="file" onchange="switchDataSource('file')">
+                        File Upload
+                    </label>
+                </div>
+            </div>
+            
+            <div id="paste-input" class="data-input active">
+                <textarea id="geojsonInput" placeholder='Paste your GeoJSON here, e.g.:
+{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [139.7, 35.6]
+  },
+  "properties": {
+    "name": "Tokyo"
+  }
+}'></textarea>
+            </div>
+            
+            <div id="url-input" class="data-input">
+                <input type="text" id="urlInput" placeholder="Enter GeoJSON URL (CORS-enabled)">
+            </div>
+            
+            <div id="file-input-container" class="data-input">
+                <input type="file" id="file-input" accept=".json,.geojson">
+            </div>
+            
+            <div class="error-message" id="loadError"></div>
+            <div class="modal-buttons">
+                <button class="btn-secondary" onclick="closeModal('loadModal')">Cancel</button>
+                <button class="btn-primary" onclick="applyGeoJSON()">Load</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Share Modal -->
+    <div id="shareModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('shareModal')">&times;</span>
+            <h2>Share Map</h2>
+            <div class="info-message">
+                <i class="fas fa-info-circle"></i> The GeoJSON data is compressed using LZ-string to handle large datasets in the URL.
+            </div>
+            <div class="input-group">
+                <input type="text" id="shareUrl" readonly>
+                <button class="copy-btn" onclick="copyToClipboard('shareUrl', 'shareCopied')">
+                    <i class="fas fa-copy"></i> Copy
+                </button>
+            </div>
+            <div class="success-message" id="shareCopied">Copied to clipboard!</div>
+            <div class="modal-buttons">
+                <button class="btn-secondary" onclick="closeModal('shareModal')">Close</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Embed Modal -->
+    <div id="embedModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('embedModal')">&times;</span>
+            <h2>Embed Map</h2>
+            <textarea id="embedCode" readonly></textarea>
+            <div class="modal-buttons">
+                <button class="copy-btn" onclick="copyToClipboard('embedCode', 'embedCopied')">
+                    <i class="fas fa-copy"></i> Copy Code
+                </button>
+                <button class="btn-secondary" onclick="closeModal('embedModal')">Close</button>
+            </div>
+            <div class="success-message" id="embedCopied">Embed code copied!</div>
+        </div>
+    </div>
+    
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.4.4/lz-string.min.js"></script>
+    <script>
+        let map;
+        let geoJsonLayer;
+        
+        // Initialize map
+        function initMap() {
+            map = L.map('map').setView([35.6762, 139.6503], 5);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+            
+            // Check for GeoJSON in URL hash
+            loadFromHash();
+            
+            // Listen for hash changes
+            window.addEventListener('hashchange', loadFromHash);
+        }
+        
+        // Load GeoJSON from URL hash
+        function loadFromHash() {
+            const hash = window.location.hash.substring(1);
+            if (hash) {
+                try {
+                    let geojsonData;
+                    
+                    // Try to decompress first (for compressed data)
+                    try {
+                        const decompressed = LZString.decompressFromEncodedURIComponent(hash);
+                        if (decompressed) {
+                            geojsonData = JSON.parse(decompressed);
+                        } else {
+                            // Fallback to direct JSON parse for uncompressed data
+                            geojsonData = JSON.parse(decodeURIComponent(hash));
+                        }
+                    } catch {
+                        // Fallback to direct JSON parse for uncompressed data
+                        geojsonData = JSON.parse(decodeURIComponent(hash));
+                    }
+                    
+                    displayGeoJSON(geojsonData);
+                } catch (error) {
+                    console.error('Error loading GeoJSON from URL:', error);
+                }
+            }
+        }
+        
+        // Display GeoJSON on map
+        function displayGeoJSON(geojsonData) {
+            if (geoJsonLayer) {
+                map.removeLayer(geoJsonLayer);
+            }
+            
+            geoJsonLayer = L.geoJSON(geojsonData, {
+                onEachFeature: function (feature, layer) {
+                    if (feature.properties) {
+                        let popupContent = '<div>';
+                        for (let key in feature.properties) {
+                            popupContent += `<b>${key}:</b> ${feature.properties[key]}<br>`;
+                        }
+                        popupContent += '</div>';
+                        layer.bindPopup(popupContent);
+                    }
+                },
+                style: function (feature) {
+                    return {
+                        color: feature.properties?.color || '#3388ff',
+                        weight: feature.properties?.weight || 3,
+                        opacity: feature.properties?.opacity || 0.7,
+                        fillOpacity: feature.properties?.fillOpacity || 0.2
+                    };
+                },
+                pointToLayer: function (feature, latlng) {
+                    // Create a custom pin marker icon
+                    const color = feature.properties?.color || '#3388ff';
+                    const markerHtml = `
+                        <div style="
+                            background-color: ${color};
+                            width: 24px;
+                            height: 24px;
+                            border-radius: 50% 50% 50% 0;
+                            position: relative;
+                            transform: rotate(-45deg);
+                            border: 2px solid #fff;
+                            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+                        ">
+                            <div style="
+                                position: absolute;
+                                width: 8px;
+                                height: 8px;
+                                background-color: #fff;
+                                border-radius: 50%;
+                                top: 50%;
+                                left: 50%;
+                                transform: translate(-50%, -50%);
+                            "></div>
+                        </div>`;
+                    
+                    const icon = L.divIcon({
+                        html: markerHtml,
+                        iconSize: [24, 24],
+                        iconAnchor: [12, 24],
+                        popupAnchor: [0, -24],
+                        className: 'custom-pin-marker'
+                    });
+                    
+                    return L.marker(latlng, { icon: icon });
+                }
+            }).addTo(map);
+            
+            // Zoom to fit the GeoJSON bounds
+            const bounds = geoJsonLayer.getBounds();
+            if (bounds.isValid()) {
+                map.fitBounds(bounds, { padding: [50, 50] });
+            }
+        }
+        
+        // Switch data source in modal
+        function switchDataSource(source) {
+            document.querySelectorAll('.data-input').forEach(el => {
+                el.classList.remove('active');
+            });
+            document.getElementById(`${source}-input`).classList.add('active');
+            if (source === 'file') {
+                document.getElementById('file-input-container').classList.add('active');
+            }
+        }
+        
+        // Load GeoJSON modal
+        function loadGeoJSON() {
+            document.getElementById('loadModal').style.display = 'block';
+            document.getElementById('loadError').style.display = 'none';
+        }
+        
+        // Apply GeoJSON from modal
+        async function applyGeoJSON() {
+            const errorEl = document.getElementById('loadError');
+            errorEl.style.display = 'none';
+            
+            try {
+                let geojsonData;
+                const selectedSource = document.querySelector('input[name="dataSource"]:checked').value;
+                
+                if (selectedSource === 'paste') {
+                    const input = document.getElementById('geojsonInput').value.trim();
+                    if (!input) {
+                        throw new Error('Please paste GeoJSON data');
+                    }
+                    geojsonData = JSON.parse(input);
+                } else if (selectedSource === 'url') {
+                    const url = document.getElementById('urlInput').value.trim();
+                    if (!url) {
+                        throw new Error('Please enter a URL');
+                    }
+                    const response = await fetch(url);
+                    if (!response.ok) {
+                        throw new Error('Failed to fetch GeoJSON from URL');
+                    }
+                    geojsonData = await response.json();
+                } else if (selectedSource === 'file') {
+                    const fileInput = document.getElementById('file-input');
+                    if (!fileInput.files[0]) {
+                        throw new Error('Please select a file');
+                    }
+                    const file = fileInput.files[0];
+                    const text = await file.text();
+                    geojsonData = JSON.parse(text);
+                }
+                
+                displayGeoJSON(geojsonData);
+                updateUrlHash(geojsonData);
+                closeModal('loadModal');
+            } catch (error) {
+                errorEl.textContent = error.message;
+                errorEl.style.display = 'block';
+            }
+        }
+        
+        // Update URL hash with compressed GeoJSON
+        function updateUrlHash(geojsonData) {
+            const jsonString = JSON.stringify(geojsonData);
+            
+            // Use compression for large data
+            if (jsonString.length > 2000) {
+                const compressed = LZString.compressToEncodedURIComponent(jsonString);
+                window.location.hash = compressed;
+            } else {
+                window.location.hash = encodeURIComponent(jsonString);
+            }
+        }
+        
+        // Show share modal
+        function showShareModal() {
+            if (!geoJsonLayer) {
+                alert('Please load GeoJSON data first');
+                return;
+            }
+            
+            const shareUrl = window.location.href;
+            document.getElementById('shareUrl').value = shareUrl;
+            document.getElementById('shareModal').style.display = 'block';
+            document.getElementById('shareCopied').style.display = 'none';
+        }
+        
+        // Show embed modal
+        function showEmbedModal() {
+            if (!geoJsonLayer) {
+                alert('Please load GeoJSON data first');
+                return;
+            }
+            
+            const currentUrl = window.location.href;
+            const embedCode = `<iframe src="${currentUrl}" width="800" height="600" frameborder="0" style="border:1px solid #ccc;border-radius:4px;"></iframe>`;
+            document.getElementById('embedCode').value = embedCode;
+            document.getElementById('embedModal').style.display = 'block';
+            document.getElementById('embedCopied').style.display = 'none';
+        }
+        
+        // Copy to clipboard
+        function copyToClipboard(elementId, messageId) {
+            const element = document.getElementById(elementId);
+            element.select();
+            element.setSelectionRange(0, 99999);
+            document.execCommand('copy');
+            
+            if (messageId) {
+                const messageEl = document.getElementById(messageId);
+                messageEl.style.display = 'block';
+                setTimeout(() => {
+                    messageEl.style.display = 'none';
+                }, 2000);
+            }
+        }
+        
+        // Clear map
+        function clearMap() {
+            if (geoJsonLayer) {
+                map.removeLayer(geoJsonLayer);
+                geoJsonLayer = null;
+            }
+            window.location.hash = '';
+        }
+        
+        // Close modal
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+        
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        }
+        
+        // Initialize on load
+        window.addEventListener('DOMContentLoaded', initMap);
+    </script>
+</body>
+</html>
